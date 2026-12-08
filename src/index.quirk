@@ -20,6 +20,7 @@ Mutation:
   `fs.rmdir(p)`                — remove an empty directory
   `fs.remove(p)`               — delete a file
   `fs.remove_tree(p)`          — delete a directory and everything in it
+  `fs.trash(p)`                — move a file or directory to the trash / Recycle Bin
   `fs.rename(from, to)`        — move / rename
   `fs.copy(src, dst)`          — copy a file (into `dst` if it's a directory)
   `fs.copy_tree(src, dst)`     — copy a directory and everything in it
@@ -130,6 +131,24 @@ extern define remove_tree_raw(path: String) -> Int
 define remove_tree(path: String) -> void {
     if remove_tree_raw(path) != 0 {
         throw IOError("fs.remove_tree failed for '" + path + "'")
+    }
+}
+
+---
+Move `path` (a file, or a directory and everything in it) to the system's
+trash, where it can be put back from: the Recycle Bin on Windows,
+~/.Trash on macOS, the freedesktop.org trash on Linux ($XDG_DATA_HOME/Trash,
+else ~/.local/share/Trash — on the home's file system only).
+@throws IOError when it can't (it isn't there; on Linux, a path on
+another drive than the trash's: nothing is moved then).
+@example
+fs.trash("old_notes.txt")
+---
+extern define trash_raw(path: String) -> String
+define trash(path: String) -> void {
+    why := trash_raw(path)
+    if why != "" {
+        throw IOError("fs.trash failed for '" + path + "': " + why)
     }
 }
 

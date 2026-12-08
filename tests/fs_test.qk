@@ -1,6 +1,8 @@
 // Tests for the fs package. Run with `quirk test`. Each test gets a fresh
 // scratch directory.
 use fs
+use sys
+use process
 from io.file use { File }
 
 base := "/tmp/quirk_fs_pkg_test"
@@ -93,6 +95,40 @@ define test_remove_tree_of_missing_path_throws() -> void {
     failed := false
     try {
         fs.remove_tree(fs.join(base, "nope"))
+    } catch (e: IOError) {
+        failed = true
+    }
+    assert failed
+}
+
+// fs.trash: the file moved to the trash, its .trashinfo beside it (Linux;
+// run in a child with its own XDG_DATA_HOME, not the user's trash).
+define test_trash() -> void {
+    if sys.platform() != "linux" { return }
+    data := fs.join(base, "data")
+    victim := fs.join(base, "victim.txt")
+    write(victim, "bye")
+    script := fs.join(base, "trash_it.qk")
+    write(script, "use fs\nfs.trash(\"" + victim + "\")\nfs.trash(\"" + victim + "2\")\n")
+    write(victim + "2", "bye too")
+    r := process.run([sys.executable(), "run", script], env={"XDG_DATA_HOME": data})
+    assert r.code == 0
+    assert not fs.exists(victim)
+    assert fs.read_text(fs.join(data, "Trash/files/victim.txt")) == "bye"
+    info := fs.read_text(fs.join(data, "Trash/info/victim.txt.trashinfo"))
+    assert info.startswith("[Trash Info]\nPath=" + victim + "\nDeletionDate=")
+    // The same name again: the next free one.
+    write(victim, "again")
+    write(script, "use fs\nfs.trash(\"" + victim + "\")\n")
+    r2 := process.run([sys.executable(), "run", script], env={"XDG_DATA_HOME": data})
+    assert r2.code == 0
+    assert fs.read_text(fs.join(data, "Trash/files/victim.txt.2")) == "again"
+}
+
+define test_trash_of_missing_path_throws() -> void {
+    failed := false
+    try {
+        fs.trash(fs.join(base, "nope"))
     } catch (e: IOError) {
         failed = true
     }
